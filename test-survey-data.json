@@ -1,0 +1,118 @@
+{
+  "timestamp": "2024-01-15T10:30:00.000Z",
+  "respondent": {
+    "name": "John Doe",
+    "address": "Jl. Contoh No. 123, Jakarta",
+    "whatsapp": "08123456789",
+    "umkmName": "UMKM Contoh",
+    "email": "john.doe@example.com"
+  },
+  "responses": {
+    "scanning3D": {
+      "scan_cost": {
+        "a": "4",
+        "b": "3",
+        "c": "5"
+      },
+      "scan_time": {
+        "a": "5",
+        "b": "3",
+        "c": "2"
+      },
+      "scan_ease": {
+        "a": "4",
+        "b": "3",
+        "c": "2"
+      },
+      "scan_simplicity": {
+        "a": "5",
+        "b": "3",
+        "c": "2"
+      },
+      "scan_akurasi": {
+        "a": "4",
+        "b": "3",
+        "c": "4"
+      },
+      "scan_ukuran": {
+        "a": "3",
+        "b": "4",
+        "c": "2"
+      }
+    },
+    "photogrammetry": {
+      "photo_cost": {
+        "a": "5",
+        "b": "2"
+      },
+      "photo_time": {
+        "a": "3",
+        "b": "4"
+      },
+      "photo_ease": {
+        "a": "4",
+        "b": "3"
+      },
+      "photo_simplicity": {
+        "a": "5",
+        "b": "3"
+      },
+      "photo_akurasi": {
+        "a": "3",
+        "b": "4"
+      },
+      "photo_ukuran": {
+        "a": "4",
+        "b": "3"
+      }
+    },
+    "modeling3D": {
+      "model_software": {
+        "a": "5",
+        "b": "4",
+        "c": "2"
+      },
+      "model_learning": {
+        "a": "5",
+        "b": "3",
+        "c": "1"
+      },
+      "model_creativity": {
+        "a": "3",
+        "b": "4",
+        "c": "5"
+      },
+      "model_precision": {
+        "a": "2",
+        "b": "4",
+        "c": "5"
+      },
+      "model_time": {
+        "a": "5",
+        "b": "3",
+        "c": "1"
+      },
+      "model_resources": {
+        "a": "5",
+        "b": "3",
+        "c": "1"
+      }
+    },
+    "additional": {
+      "final_quality": {
+        "a": "4",
+        "b": "3",
+        "c": "2"
+      },
+      "effectiveness": {
+        "a": "4",
+        "b": "3",
+        "c": "2"
+      }
+    }
+  },
+  "metadata": {
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "submissionId": "survey_1705312200000_abc123def"
+  }
+} 

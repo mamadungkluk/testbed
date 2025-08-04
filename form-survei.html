@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>Form Survei 3D</title>
+</head>
+<body>
+  <h2>Form Survei Teknologi 3D</h2>
+
+  <form id="surveyForm">
+    <fieldset>
+      <legend>Identitas Responden</legend>
+      Nama: <input type="text" name="name" required><br>
+      Email: <input type="email" name="email"><br>
+      WhatsApp: <input type="text" name="whatsapp"><br>
+      Nama UMKM: <input type="text" name="umkmName"><br>
+      Alamat: <input type="text" name="address"><br>
+    </fieldset>
+
+    <fieldset>
+      <legend>Penilaian Teknologi 3D</legend>
+      <label>Biaya Pemindaian Meja Putar (1-5):</label>
+      <input type="number" name="scan_cost_a" min="1" max="5"><br>
+
+      <label>Biaya Fotogrametri Multi-angle (1-5):</label>
+      <input type="number" name="photo_cost_a" min="1" max="5"><br>
+
+      <label>Akurasi Modeling Tinkercad (1-5):</label>
+      <input type="number" name="model_precision_a" min="1" max="5"><br>
+    </fieldset>
+
+    <button type="submit">Kirim Jawaban</button>
+  </form>
+
+  <p id="status"></p>
+
+  <script>
+    const form = document.getElementById("surveyForm");
+    const status = document.getElementById("status");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      const formData = new FormData(form);
+
+      const jsonData = {
+        timestamp: new Date().toISOString(),
+        metadata: {
+          submissionId: "subm-" + Date.now(),
+          userAgent: navigator.userAgent
+        },
+        respondent: {
+          name: formData.get("name"),
+          email: formData.get("email"),
+          whatsapp: formData.get("whatsapp"),
+          umkmName: formData.get("umkmName"),
+          address: formData.get("address")
+        },
+        responses: {
+          scanning3D: {
+            scan_cost: { a: formData.get("scan_cost_a") || "" }
+          },
+          photogrammetry: {
+            photo_cost: { a: formData.get("photo_cost_a") || "" }
+          },
+          modeling3D: {
+            model_precision: { a: formData.get("model_precision_a") || "" }
+          },
+          additional: {} // kosong dulu
+        }
+      };
+
+      try {
+        const response = await fetch("https://script.google.com/macros/s/AKfycbxLCYpa1hvrcZIQfUHePpcdCJws4pphQ2KcnfCXF6RZFv_ScUsJbY9Zj7hQ7eVHG3WTmA/exec", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(jsonData)
+        });
+
+        const result = await response.json();
+        if (result.success) {
+          status.textContent = "✅ Jawaban berhasil dikirim!";
+          form.reset();
+        } else {
+          status.textContent = "❌ Gagal: " + result.message;
+        }
+      } catch (error) {
+        status.textContent = "❌ Error: " + error.message;
+      }
+    });
+  </script>
+</body>
+</html>

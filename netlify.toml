@@ -1,0 +1,69 @@
+[build]
+  publish = "dist"
+  command = "npm run build"
+
+[build.environment]
+  NODE_VERSION = "18"
+
+[[headers]]
+  for = "/models/*.x3d"
+  [headers.values]
+    Content-Type = "model/x3d+xml"
+    Cache-Control = "public, max-age=31536000"
+    Access-Control-Allow-Origin = "*"
+    Access-Control-Allow-Methods = "GET, HEAD, OPTIONS"
+    Access-Control-Allow-Headers = "Content-Type"
+
+[[headers]]
+  for = "/models/*.wrl"
+  [headers.values]
+    Content-Type = "model/vrml"
+    Cache-Control = "public, max-age=31536000"
+    Access-Control-Allow-Origin = "*"
+
+[[headers]]
+  for = "/models/*.obj"
+  [headers.values]
+    Content-Type = "text/plain"
+    Cache-Control = "public, max-age=31536000"
+    Access-Control-Allow-Origin = "*"
+
+[[headers]]
+  for = "/models/textures/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000"
+    Access-Control-Allow-Origin = "*"
+
+# CORS headers untuk Google Apps Script
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Access-Control-Allow-Origin = "*"
+    Access-Control-Allow-Methods = "GET, POST, OPTIONS"
+    Access-Control-Allow-Headers = "Content-Type, Authorization"
+    Access-Control-Max-Age = "86400"
+
+[[redirects]]
+  from = "/models/*.x3d"
+  to = "/models/:splat.x3d"
+  status = 200
+
+[[redirects]]
+  from = "/models/*/*.x3d"
+  to = "/models/:splat/:splat.x3d"
+  status = 200
+
+# Handle missing models gracefully
+[[redirects]]
+  from = "/models/*"
+  to = "/models/placeholder.x3d"
+  status = 200
+  conditions = {Role = ["admin"], Country = ["US"]}
+
+# Proxy untuk Google Apps Script (jika diperlukan)
+[[redirects]]
+  from = "/api/survey"
+  to = "https://script.google.com/a/macros/webmail.uad.ac.id/s/AKfycbwPS81CfxGD5lEzyYJb9QK3LIpQdl8UxQTJhqc8JjcAXo6waVSv4HjLnGXmN0g87PJ7Ow/exec"
+  status = 200
+  force = true
+  headers = {Access-Control-Allow-Origin = "*"}

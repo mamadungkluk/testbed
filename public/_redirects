@@ -1,0 +1,11 @@
+# Netlify Redirects for 3D Models
+
+# Handle X3D file requests
+/models/*.x3d  /models/:splat.x3d  200
+/models/*/*.x3d  /models/:splat/:splat.x3d  200
+
+# Handle texture requests
+/models/textures/*  /models/textures/:splat  200
+
+# Fallback for missing models
+/models/*  /models/placeholder.x3d  200

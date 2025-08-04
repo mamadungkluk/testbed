@@ -1,0 +1,473 @@
+/**
+ * Fungsi untuk menangani OPTIONS request (CORS preflight)
+ * @param {Object} e - Event object yang berisi data request
+ * @return {TextOutput} Response dengan header CORS
+ */
+function doOptions(e) {
+  return ContentService.createTextOutput('')
+    .setMimeType(ContentService.MimeType.TEXT)
+    .setHeader('Access-Control-Allow-Origin', '*')
+    .setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+    .setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+    .setHeader('Access-Control-Max-Age', '86400');
+}
+
+/**
+ * Fungsi untuk menangani GET request (untuk testing koneksi)
+ * @param {Object} e - Event object yang berisi data request
+ * @return {TextOutput} Response dalam format JSON
+ */
+function doGet(e) {
+  // Log untuk debugging
+  console.log("=== GET REQUEST ===");
+  console.log("Parameters:", e.parameter);
+  
+  try {
+    // Test akses spreadsheet
+    let spreadsheetTest = "Not tested";
+    try {
+      const spreadsheetId = '1vp0tnHvmi8iLFIT3hvBd8Vbpq8keCWsuezzQ7bzbBwk';
+      const spreadsheet = SpreadsheetApp.openById(spreadsheetId);
+      spreadsheetTest = "Success - Spreadsheet accessible";
+    } catch (spreadsheetError) {
+      spreadsheetTest = "Failed - " + spreadsheetError.message;
+    }
+    
+    return ContentService.createTextOutput(JSON.stringify({
+      success: true,
+      message: 'Google Apps Script berjalan dengan baik',
+      timestamp: new Date().toISOString(),
+      params: e.parameter || {},
+      spreadsheetTest: spreadsheetTest,
+      instructions: 'Gunakan POST request dengan Content-Type: application/json untuk mengirim data survey'
+    }))
+    .setMimeType(ContentService.MimeType.JSON)
+    .setHeader('Access-Control-Allow-Origin', '*')
+    .setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+    .setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+    .setHeader('Access-Control-Max-Age', '86400');
+  } catch (error) {
+    console.error("Error in doGet:", error);
+    return ContentService.createTextOutput(JSON.stringify({
+      success: false,
+      message: 'Error dalam doGet',
+      error: error.message,
+      timestamp: new Date().toISOString()
+    }))
+    .setMimeType(ContentService.MimeType.JSON)
+    .setHeader('Access-Control-Allow-Origin', '*')
+    .setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+    .setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  }
+}
+
+/**
+ * Fungsi utama untuk menangani POST request dari frontend
+ * @param {Object} e - Event object yang berisi data request
+ * @return {TextOutput} Response dalam format JSON
+ */
+function doPost(e) {
+  // Mulai log untuk debugging
+  console.log("=== MEMULAI PROSES POST REQUEST ===");
+  console.log("Request object keys:", Object.keys(e));
+  
+  try {
+    // 1. Validasi Request
+    if (!e) {
+      console.error("Request object (e) tidak terdefinisi");
+      throw new Error("Request object tidak ditemukan");
+    }
+    
+    // 2. Log informasi request yang tersedia
+    console.log("Request object memiliki properti berikut:", Object.keys(e));
+    
+    // 3. Validasi Data POST
+    if (!e.postData) {
+      console.error("Tidak ada data POST ditemukan");
+      throw new Error("Data POST tidak ditemukan. Pastikan mengirim data dengan header 'Content-Type: application/json'");
+    }
+    
+    // 4. Validasi Content-Type
+    const contentType = e.postData.type || '';
+    console.log("Content-Type:", contentType);
+    
+    if (!contentType.includes('application/json')) {
+      console.warn("Content-Type bukan application/json, mencoba parse sebagai JSON...");
+    }
+    
+    // 5. Parse Data JSON
+    let jsonData;
+    try {
+      jsonData = JSON.parse(e.postData.contents);
+      console.log("Data JSON yang diterima:", JSON.stringify(jsonData, null, 2));
+    } catch (parseError) {
+      console.error("Error parsing JSON:", parseError);
+      throw new Error("Gagal parsing JSON: " + parseError.toString());
+    }
+
+    // 6. Validasi Data Minimal
+    if (!jsonData || typeof jsonData !== 'object') {
+      throw new Error("Data JSON tidak valid atau kosong");
+    }
+    
+    // 7. Validasi Struktur Data
+    const requiredFields = ['respondent', 'responses'];
+    const missingFields = requiredFields.filter(field => !jsonData[field]);
+    
+    if (missingFields.length > 0) {
+      throw new Error(`Data wajib tidak lengkap. Field yang kurang: ${missingFields.join(', ')}`);
+    }
+
+    // 8. Buka Spreadsheet
+    const spreadsheetId = '1vp0tnHvmi8iLFIT3hvBd8Vbpq8keCWsuezzQ7bzbBwk';
+    let spreadsheet;
+    try {
+      console.log("Mencoba membuka spreadsheet dengan ID:", spreadsheetId);
+      spreadsheet = SpreadsheetApp.openById(spreadsheetId);
+      console.log("Spreadsheet berhasil dibuka:", spreadsheet.getName());
+    } catch (spreadsheetError) {
+      console.error("Error membuka spreadsheet:", spreadsheetError);
+      console.error("Error details:", {
+        message: spreadsheetError.message,
+        name: spreadsheetError.name,
+        stack: spreadsheetError.stack
+      });
+      
+      // Coba buat spreadsheet baru jika gagal
+      try {
+        console.log("Mencoba membuat spreadsheet baru...");
+        spreadsheet = SpreadsheetApp.create("Survey Responses - " + new Date().toISOString().split('T')[0]);
+        console.log("Spreadsheet baru berhasil dibuat:", spreadsheet.getName());
+        console.log("Spreadsheet ID baru:", spreadsheet.getId());
+        
+        // Update spreadsheet ID untuk penggunaan selanjutnya
+        console.log("⚠️ PERHATIAN: Update spreadsheet ID di Google Apps Script menjadi:", spreadsheet.getId());
+      } catch (createError) {
+        console.error("Error membuat spreadsheet baru:", createError);
+        throw new Error("Gagal membuka atau membuat spreadsheet: " + spreadsheetError.message + " | Create error: " + createError.message);
+      }
+    }
+
+    // 9. Siapkan Sheet
+    const sheetName = 'Survey Responses';
+    let sheet = spreadsheet.getSheetByName(sheetName);
+    
+    if (!sheet) {
+      console.log("Sheet tidak ditemukan, membuat sheet baru...");
+      try {
+        sheet = spreadsheet.insertSheet(sheetName);
+        setupSheetHeaders(sheet);
+        console.log("Sheet baru berhasil dibuat dengan headers:", sheetName);
+      } catch (sheetError) {
+        console.error("Error membuat sheet:", sheetError);
+        throw new Error("Gagal membuat sheet: " + sheetError.message);
+      }
+    } else {
+      console.log("Sheet ditemukan:", sheetName);
+    }
+
+    // 10. Siapkan Data untuk Ditambahkan
+    const rowData = prepareRowData(jsonData);
+    console.log("Data baris yang akan ditambahkan:", rowData);
+    console.log("Jumlah kolom data:", rowData.length);
+
+    // 11. Tambahkan Data ke Sheet
+    try {
+      console.log("Mencoba menambahkan data ke sheet...");
+      sheet.appendRow(rowData);
+      const lastRow = sheet.getLastRow();
+      console.log(`Data berhasil ditambahkan ke baris ${lastRow}`);
+      
+      // Verifikasi data yang ditambahkan
+      const addedData = sheet.getRange(lastRow, 1, 1, rowData.length).getValues()[0];
+      console.log("Data yang berhasil ditambahkan:", addedData);
+      
+      // 12. Kirim Response Sukses
+      return ContentService.createTextOutput(JSON.stringify({
+        success: true,
+        message: 'Data survey berhasil disimpan',
+        timestamp: new Date().toISOString(),
+        rowNumber: lastRow,
+        submissionId: jsonData.metadata?.submissionId || 'unknown',
+        spreadsheetName: spreadsheet.getName(),
+        sheetName: sheetName,
+        dataColumns: rowData.length
+      }))
+      .setMimeType(ContentService.MimeType.JSON)
+      .setHeader('Access-Control-Allow-Origin', '*')
+      .setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+      .setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+      .setHeader('Access-Control-Max-Age', '86400');
+      
+    } catch (appendError) {
+      console.error("Error menambahkan data ke sheet:", appendError);
+      console.error("Error details:", {
+        message: appendError.message,
+        name: appendError.name,
+        stack: appendError.stack
+      });
+      throw new Error("Gagal menambahkan data ke sheet: " + appendError.message);
+    }
+
+  } catch (error) {
+    // 13. Handle Error
+    console.error("Error dalam doPost:", error);
+    
+    // Log error detail untuk debugging
+    try {
+      console.log("Error stack:", error.stack);
+      console.log("Error name:", error.name);
+      console.log("Error message:", error.message);
+    } catch (logError) {
+      console.error("Error saat logging error details:", logError);
+    }
+    
+    // Buat response error dengan CORS headers
+    return ContentService.createTextOutput(JSON.stringify({
+      success: false,
+      message: 'Terjadi kesalahan saat memproses data',
+      error: error.message,
+      timestamp: new Date().toISOString(),
+      errorType: error.name || 'Unknown',
+      errorDetail: error.toString()
+    }))
+    .setMimeType(ContentService.MimeType.JSON)
+    .setHeader('Access-Control-Allow-Origin', '*')
+    .setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+    .setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+    .setHeader('Access-Control-Max-Age', '86400');
+  } finally {
+    console.log("=== PROSES POST REQUEST SELESAI ===");
+  }
+}
+
+// Fungsi setupSheetHeaders dan prepareRowData tetap sama seperti sebelumnya
+
+/**
+ * Fungsi untuk menyiapkan header sheet
+ * @param {Sheet} sheet - Objek sheet yang akan diatur
+ */
+function setupSheetHeaders(sheet) {
+  const headers = [
+    'Timestamp',
+    'Submission ID',
+    'Nama Responden',
+    'Email',
+    'WhatsApp',
+    'Nama UMKM',
+    'Alamat',
+    'User Agent',
+    // Scanning 3D
+    'Scan Cost - Meja Putar',
+    'Scan Cost - Scanner Berputar',
+    'Scan Cost - Teknik Gantung',
+    'Scan Time - Meja Putar',
+    'Scan Time - Scanner Berputar',
+    'Scan Time - Teknik Gantung',
+    'Scan Ease - Meja Putar',
+    'Scan Ease - Scanner Berputar',
+    'Scan Ease - Teknik Gantung',
+    'Scan Simplicity - Meja Putar',
+    'Scan Simplicity - Scanner Berputar',
+    'Scan Simplicity - Teknik Gantung',
+    'Scan Akurasi - Meja Putar',
+    'Scan Akurasi - Scanner Berputar',
+    'Scan Akurasi - Teknik Gantung',
+    'Scan Ukuran - Meja Putar',
+    'Scan Ukuran - Scanner Berputar',
+    'Scan Ukuran - Teknik Gantung',
+    // Photogrammetry
+    'Photo Cost - Multi-angle',
+    'Photo Cost - Turn-table',
+    'Photo Time - Multi-angle',
+    'Photo Time - Turn-table',
+    'Photo Ease - Multi-angle',
+    'Photo Ease - Turn-table',
+    'Photo Simplicity - Multi-angle',
+    'Photo Simplicity - Turn-table',
+    'Photo Akurasi - Multi-angle',
+    'Photo Akurasi - Turn-table',
+    'Photo Ukuran - Multi-angle',
+    'Photo Ukuran - Turn-table',
+    // Modeling 3D
+    'Model Software - Tinkercad',
+    'Model Software - SketchUp',
+    'Model Software - Blender/Maya',
+    'Model Learning - Primitif',
+    'Model Learning - Mesh',
+    'Model Learning - Sculpting',
+    'Model Creativity - Sederhana',
+    'Model Creativity - Kompleks',
+    'Model Creativity - Organik',
+    'Model Precision - Rendah',
+    'Model Precision - Menengah',
+    'Model Precision - Tinggi',
+    'Model Time - Cepat',
+    'Model Time - Moderat',
+    'Model Time - Detail',
+    'Model Resources - Laptop Standar',
+    'Model Resources - PC Gaming',
+    'Model Resources - Workstation',
+    // Additional
+    'Final Quality - 3D Scanner',
+    'Final Quality - Fotogrametri',
+    'Final Quality - Pemodelan Manual',
+    'Effectiveness - 3D Scanner',
+    'Effectiveness - Fotogrametri',
+    'Effectiveness - Pemodelan Manual'
+  ];
+
+  // Set header
+  sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+
+  // Format header
+  const headerRange = sheet.getRange(1, 1, 1, headers.length);
+  headerRange.setFontWeight('bold');
+  headerRange.setBackground('#4285f4');
+  headerRange.setFontColor('white');
+  sheet.setFrozenRows(1);
+  
+  // Set lebar kolom
+  sheet.setColumnWidth(1, 180); // Timestamp
+  sheet.setColumnWidth(2, 120); // Submission ID
+  sheet.setColumnWidth(3, 150); // Nama Responden
+  sheet.setColumnWidth(4, 200); // Email
+  sheet.setColumnWidth(5, 120); // WhatsApp
+  sheet.setColumnWidth(6, 150); // Nama UMKM
+  sheet.setColumnWidth(7, 250); // Alamat
+  sheet.setColumnWidth(8, 250); // User Agent
+}
+
+/**
+ * Fungsi untuk menyiapkan data baris dari input JSON
+ * @param {Object} data - Data dari frontend
+ * @return {Array} Array data yang siap ditulis ke sheet
+ */
+function prepareRowData(data) {
+  const respondent = data.respondent || {};
+  const responses = data.responses || {};
+  const metadata = data.metadata || {};
+  
+  // Fungsi helper untuk mendapatkan rating
+  const getRating = (category, questionId, subId) => {
+    try {
+      return responses[category]?.[questionId]?.[subId] || '';
+    } catch (error) {
+      console.error(`Error mendapatkan rating untuk ${category}.${questionId}.${subId}:`, error);
+      return '';
+    }
+  };
+
+  return [
+    // Metadata
+    data.timestamp || new Date().toISOString(),
+    metadata.submissionId || '',
+    
+    // Data Responden
+    respondent.name || '',
+    respondent.email || '',
+    respondent.whatsapp || '',
+    respondent.umkmName || '',
+    respondent.address || '',
+    metadata.userAgent || '',
+    
+    // Scanning 3D
+    getRating('scanning3D', 'scan_cost', 'a'),
+    getRating('scanning3D', 'scan_cost', 'b'),
+    getRating('scanning3D', 'scan_cost', 'c'),
+    getRating('scanning3D', 'scan_time', 'a'),
+    getRating('scanning3D', 'scan_time', 'b'),
+    getRating('scanning3D', 'scan_time', 'c'),
+    getRating('scanning3D', 'scan_ease', 'a'),
+    getRating('scanning3D', 'scan_ease', 'b'),
+    getRating('scanning3D', 'scan_ease', 'c'),
+    getRating('scanning3D', 'scan_simplicity', 'a'),
+    getRating('scanning3D', 'scan_simplicity', 'b'),
+    getRating('scanning3D', 'scan_simplicity', 'c'),
+    getRating('scanning3D', 'scan_akurasi', 'a'),
+    getRating('scanning3D', 'scan_akurasi', 'b'),
+    getRating('scanning3D', 'scan_akurasi', 'c'),
+    getRating('scanning3D', 'scan_ukuran', 'a'),
+    getRating('scanning3D', 'scan_ukuran', 'b'),
+    getRating('scanning3D', 'scan_ukuran', 'c'),
+    
+    // Photogrammetry
+    getRating('photogrammetry', 'photo_cost', 'a'),
+    getRating('photogrammetry', 'photo_cost', 'b'),
+    getRating('photogrammetry', 'photo_time', 'a'),
+    getRating('photogrammetry', 'photo_time', 'b'),
+    getRating('photogrammetry', 'photo_ease', 'a'),
+    getRating('photogrammetry', 'photo_ease', 'b'),
+    getRating('photogrammetry', 'photo_simplicity', 'a'),
+    getRating('photogrammetry', 'photo_simplicity', 'b'),
+    getRating('photogrammetry', 'photo_akurasi', 'a'),
+    getRating('photogrammetry', 'photo_akurasi', 'b'),
+    getRating('photogrammetry', 'photo_ukuran', 'a'),
+    getRating('photogrammetry', 'photo_ukuran', 'b'),
+    
+    // Modeling 3D
+    getRating('modeling3D', 'model_software', 'a'),
+    getRating('modeling3D', 'model_software', 'b'),
+    getRating('modeling3D', 'model_software', 'c'),
+    getRating('modeling3D', 'model_learning', 'a'),
+    getRating('modeling3D', 'model_learning', 'b'),
+    getRating('modeling3D', 'model_learning', 'c'),
+    getRating('modeling3D', 'model_creativity', 'a'),
+    getRating('modeling3D', 'model_creativity', 'b'),
+    getRating('modeling3D', 'model_creativity', 'c'),
+    getRating('modeling3D', 'model_precision', 'a'),
+    getRating('modeling3D', 'model_precision', 'b'),
+    getRating('modeling3D', 'model_precision', 'c'),
+    getRating('modeling3D', 'model_time', 'a'),
+    getRating('modeling3D', 'model_time', 'b'),
+    getRating('modeling3D', 'model_time', 'c'),
+    getRating('modeling3D', 'model_resources', 'a'),
+    getRating('modeling3D', 'model_resources', 'b'),
+    getRating('modeling3D', 'model_resources', 'c'),
+    
+    // Additional
+    getRating('additional', 'final_quality', 'a'),
+    getRating('additional', 'final_quality', 'b'),
+    getRating('additional', 'final_quality', 'c'),
+    getRating('additional', 'effectiveness', 'a'),
+    getRating('additional', 'effectiveness', 'b'),
+    getRating('additional', 'effectiveness', 'c')
+  ];
+}
+
+/**
+ * Fungsi untuk testing akses spreadsheet
+ * @return {String} Hasil testing
+ */
+function testSpreadsheetAccess() {
+  try {
+    const spreadsheetId = '1vp0tnHvmi8iLFIT3hvBd8Vbpq8keCWsuezzQ7bzbBwk';
+    const spreadsheet = SpreadsheetApp.openById(spreadsheetId);
+    const sheetName = 'Test Access';
+    
+    // Coba buat sheet baru
+    let sheet = spreadsheet.getSheetByName(sheetName);
+    if (!sheet) {
+      sheet = spreadsheet.insertSheet(sheetName);
+    }
+    
+    // Tulis data test
+    const testData = [
+      ['Test Data', new Date(), 'Success']
+    ];
+    sheet.getRange(1, 1, testData.length, testData[0].length).setValues(testData);
+    
+    // Baca data untuk verifikasi
+    const readData = sheet.getRange(1, 1, 1, 3).getValues();
+    
+    return "Test berhasil:\n" + JSON.stringify({
+      spreadsheetId: spreadsheetId,
+      sheetName: sheetName,
+      dataWritten: testData,
+      dataRead: readData
+    }, null, 2);
+    
+  } catch (error) {
+    return "Test gagal:\n" + error.toString();
+  }
+}
